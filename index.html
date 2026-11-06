@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f4ef">
+  <title>Fix it Live — Machine diagnostics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f3f4ef;
+      --surface: #fff;
+      --ink: #1d2724;
+      --muted: #737d78;
+      --line: #e2e6df;
+      --green: #23815e;
+      --green-soft: #e9f4ed;
+      --blue: #2858c8;
+      --blue-hover: #2049a7;
+      --blue-soft: #eaf0ff;
+      --orange: #d78a28;
+      --orange-soft: #fbf1e2;
+      --red: #d25c4c;
+      --red-soft: #faeae7;
+      --charcoal: #202a26;
+      --mono: 'DM Mono', monospace;
+      --sans: 'DM Sans', sans-serif;
+      --display: 'Manrope', sans-serif;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #141a1d;
+      --surface: #1d2529;
+      --ink: #e7eeed;
+      --muted: #a0aeaa;
+      --line: #394541;
+      --green: #56bd8b;
+      --green-soft: #1c3429;
+      --blue: #83a7ff;
+      --blue-hover: #9db9ff;
+      --blue-soft: #253451;
+      --orange: #e5ad5d;
+      --orange-soft: #3c3020;
+      --red: #ec8074;
+      --red-soft: #422824;
+      --charcoal: #101817;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 14px; }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .topbar { height: 52px; padding: 0 5.2vw; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); background: var(--surface); }
+    .brand { display: flex; align-items: center; gap: 11px; color: var(--ink); text-decoration: none; }
+    .brand-mark { width: 31px; height: 31px; border-radius: 9px; display: grid; place-items: center; color: #e4f2e7; background: var(--charcoal); }
+    .brand-mark svg { width: 18px; height: 18px; }
+    .brand-name { font: 800 17px var(--display); letter-spacing: 0; }
+    .brand-name span { color: var(--blue); }
+    .brand-context { padding-left: 11px; border-left: 1px solid var(--line); color: var(--muted); font: 10px var(--mono); text-transform: uppercase; white-space: nowrap; }
+    .top-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+    .online-dot { width: 7px; height: 7px; border-radius: 50%; background: #4aaf7c; box-shadow: 0 0 0 3px #e6f4eb; }
+    .account { width: 32px; height: 32px; margin-left: 9px; border: 0; border-radius: 50%; color: #f9f8f2; background: #b06b4d; font-weight: 700; }
+    .theme-toggle { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--ink); }
+    .theme-toggle:hover { border-color: var(--blue); color: var(--blue); }
+    .theme-toggle svg { width: 16px; height: 16px; }
+    main { max-width: 1380px; margin: 0 auto; padding: 16px 5.2vw 56px; }
+    .eyebrow { display: flex; align-items: center; gap: 9px; color: var(--blue); font: 500 10px var(--mono); letter-spacing: 1.2px; text-transform: uppercase; }
+    .eyebrow:before { content: ''; width: 19px; height: 1px; background: currentColor; }
+    .heading-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 0 0 18px; }
+    h1 { margin: 0; font: 700 clamp(28px, 3.2vw, 39px)/1.12 var(--display); letter-spacing: 0; }
+    .heading-copy { max-width: none; margin: 7px 0 0; color: var(--muted); line-height: 1.4; white-space: nowrap; }
+    .new-case { display: flex; align-items: center; gap: 8px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .new-case svg { width: 15px; height: 15px; }
+    .workspace { display: grid; grid-template-columns: minmax(330px, .87fr) minmax(480px, 1.33fr); grid-template-areas: "intake results" "machine results"; gap: 19px; align-items: start; }
+    .intake { grid-area: intake; }
+    .results { grid-area: results; }
+    .panel { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+    .intake { padding: 23px 23px 20px; }
+    .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 17px; border-bottom: 1px solid var(--line); }
+    h2 { margin: 0; font: 700 16px var(--display); letter-spacing: 0; }
+    .section-note { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+    .step-tag { padding: 5px 7px; border: 1px solid var(--blue-soft); border-radius: 4px; background: var(--blue-soft); color: var(--blue); font: 10px var(--mono); white-space: nowrap; }
+    .field { margin-top: 20px; }
+    .label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    label, .field-label { color: #3c4742; font-size: 12px; font-weight: 700; }
+    .optional { color: #9aa39d; font-size: 11px; font-weight: 400; }
+    .model-wrap { position: relative; }
+    .model-input { width: 100%; height: 43px; padding: 0 38px 0 12px; border: 1px solid #dce1db; border-radius: 5px; outline: 0; background: #fff; color: var(--ink); }
+    .model-input:focus, textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+    .model-chevron { position: absolute; right: 12px; top: 14px; width: 15px; color: #79837d; pointer-events: none; }
+    .model-options { position: absolute; z-index: 4; top: calc(100% + 5px); left: 0; right: 0; display: none; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: white; box-shadow: 0 12px 28px #1d27241a; }
+    .model-options.open { display: block; }
+    .model-option { display: block; width: 100%; padding: 9px; border: 0; border-radius: 4px; background: white; text-align: left; color: var(--ink); }
+    .model-option:hover, .model-option:focus { outline: 0; background: var(--blue-soft); }
+    .model-option strong { display: block; font-size: 12px; }
+    .model-option span { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+    .verified { display: inline-flex; align-items: center; gap: 5px; margin-top: 7px; color: var(--blue); font-size: 11px; }
+    .verified.unmatched { color: var(--orange); }
+    .verified svg { width: 13px; height: 13px; }
+    textarea { display: block; width: 100%; min-height: 93px; resize: vertical; padding: 11px 12px; border: 1px solid #dce1db; border-radius: 5px; outline: 0; color: var(--ink); line-height: 1.5; }
+    textarea::placeholder, input::placeholder { color: #a0a9a3; }
+    .attach-area { display: flex; align-items: center; justify-content: space-between; gap: 15px; min-height: 75px; padding: 12px; border: 1px dashed #c9d2ca; border-radius: 5px; background: #fafbf8; transition: background .18s, border-color .18s; }
+    .attach-area.dragging { border-color: var(--blue); background: var(--blue-soft); }
+    .attach-copy { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .upload-icon { flex: 0 0 auto; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--blue); }
+    .upload-icon svg { width: 17px; height: 17px; }
+    .attach-text strong { display: block; font-size: 11px; }
+    .attach-text span { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+    .file-button { flex: 0 0 auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); font-size: 11px; font-weight: 600; }
+    #files { display: none; }
+    .file-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .file-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--muted); font-size: 10px; }
+    .file-chip button { padding: 0; border: 0; background: none; color: #79837d; font-size: 14px; line-height: 1; }
+    .run-button { display: flex; width: 100%; height: 44px; align-items: center; justify-content: center; gap: 9px; margin-top: 19px; border: 0; border-radius: 5px; background: var(--blue); color: white; font-size: 12px; font-weight: 700; transition: background .15s, transform .15s; }
+    .run-button:hover { background: var(--blue-hover); transform: translateY(-1px); }
+    .run-button svg { width: 16px; height: 16px; }
+    .privacy-note { display: flex; justify-content: center; align-items: center; gap: 5px; margin: 11px 0 0; color: #88918b; font-size: 10px; }
+    .privacy-note svg { width: 12px; height: 12px; }
+    .results { overflow: hidden; }
+    .results-top { padding: 21px 22px 18px; border-bottom: 1px solid var(--line); }
+    .results-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .results-kicker { color: var(--muted); font: 10px var(--mono); letter-spacing: .7px; text-transform: uppercase; }
+    .live-tag { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--blue-soft); border-radius: 4px; background: var(--blue-soft); color: var(--blue); font: 10px var(--mono); }
+    .live-tag:before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+    .result-headline { margin: 9px 0 0; font: 700 20px var(--display); }
+    .result-subtitle { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+    .confidence-key { display: flex; gap: 14px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #edf0eb; }
+    .key { display: inline-flex; align-items: center; gap: 6px; color: #67716b; font-size: 10px; }
+    .key i { width: 7px; height: 7px; border-radius: 2px; }
+    .key .high { background: var(--green); }.key .medium { background: var(--orange); }.key .low { background: var(--red); }
+    .diagnosis-list { padding: 0 22px; }
+    .diagnosis { padding: 17px 0 15px; border-bottom: 1px solid #edf0eb; }
+    .diagnosis:last-child { border-bottom: 0; }
+    .diagnosis-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; }
+    .rank-name { display: flex; align-items: flex-start; gap: 10px; }
+    .rank { flex: 0 0 auto; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: #f0f3ef; color: #727d76; font: 10px var(--mono); }
+    .cause { margin: 1px 0 0; font-size: 13px; font-weight: 700; }
+    .part { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .cause-note { margin: 7px 0 0; color: #66716a; font-size: 11px; line-height: 1.45; }
+    .score { flex: 0 0 auto; min-width: 43px; text-align: right; font: 500 13px var(--mono); }
+    .score.high { color: var(--green); }.score.medium { color: var(--orange); }.score.low { color: var(--red); }
+    .meter { height: 5px; margin: 12px 0 11px 32px; overflow: hidden; border-radius: 4px; background: #edf0eb; }
+    .meter-fill { height: 100%; border-radius: inherit; background: var(--green); transition: width .6s ease; }
+    .meter-fill.medium { background: var(--orange); }.meter-fill.low { background: var(--red); }
+    .diagnosis-meta { display: flex; flex-wrap: wrap; gap: 7px 17px; margin-left: 32px; color: #737d77; font-size: 10px; }
+    .diagnosis-meta span { display: inline-flex; align-items: center; gap: 5px; }
+    .diagnosis-meta b { color: #3e4a43; font-weight: 600; }
+    .diagnosis-meta svg { width: 12px; height: 12px; color: #929b95; }
+    .result-footer { display: flex; align-items: flex-start; gap: 9px; padding: 13px 22px; border-top: 1px solid var(--line); background: #fafbf8; color: #768079; font-size: 10px; line-height: 1.5; }
+    .result-footer svg { flex: 0 0 auto; width: 14px; height: 14px; color: var(--orange); }
+    .followup { margin: 0 22px 17px; padding: 14px; border: 1px solid #dfe8df; border-radius: 6px; background: #f8faf7; }
+    .followup[hidden] { display: none; }
+    .followup h3 { margin: 0; font: 700 12px var(--display); }
+    .followup p { margin: 5px 0 10px; color: var(--muted); font-size: 11px; }
+    .followup-options { display: flex; flex-wrap: wrap; gap: 7px; }
+    .followup-option { padding: 7px 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); font-size: 10px; }
+    .followup-option:hover, .followup-option:focus-visible { border-color: var(--blue); outline: 0; background: var(--blue-soft); }
+    .machine-strip { grid-area: machine; display: flex; align-items: stretch; min-height: 76px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; }
+    .machine-image { width: 72px; min-height: 76px; flex: 0 0 auto; background: #dbe3dc url('https://images.unsplash.com/photo-1571175443880-49e1d25b2bc5?auto=format&fit=crop&w=520&q=80') center 53%/cover no-repeat; }
+    .machine-info { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 9px; padding: 9px 11px; }
+    .machine-info .eyebrow { font-size: 9px; }
+    .machine-name { margin: 4px 0 0; font: 700 12px var(--display); }
+    .machine-detail { margin: 2px 0 0; color: var(--muted); font-size: 10px; }
+    .model-confirm { display: flex; align-items: center; gap: 5px; padding: 5px 6px; border: 1px solid var(--blue-soft); border-radius: 4px; background: var(--blue-soft); color: var(--blue); font-size: 9px; font-weight: 600; white-space: nowrap; }
+    .model-confirm svg { width: 13px; height: 13px; }
+    :root[data-theme="dark"] .account { background: #87523d; }
+    :root[data-theme="dark"] .brand-mark { color: #d8e9df; }
+    :root[data-theme="dark"] .model-input, :root[data-theme="dark"] textarea { border-color: var(--line); background: var(--surface); color: var(--ink); }
+    :root[data-theme="dark"] .model-options, :root[data-theme="dark"] .model-option, :root[data-theme="dark"] .upload-icon, :root[data-theme="dark"] .followup, :root[data-theme="dark"] .followup-option, :root[data-theme="dark"] .file-button, :root[data-theme="dark"] .file-chip { background-color: var(--surface); color: var(--ink); }
+    :root[data-theme="dark"] .attach-area, :root[data-theme="dark"] .result-footer { background: #202a2e; }
+    :root[data-theme="dark"] .confidence-key, :root[data-theme="dark"] .diagnosis, :root[data-theme="dark"] .result-footer, :root[data-theme="dark"] .panel-heading { border-color: var(--line); }
+    :root[data-theme="dark"] .cause-note, :root[data-theme="dark"] .result-footer, :root[data-theme="dark"] .part, :root[data-theme="dark"] .diagnosis-meta { color: var(--muted); }
+    :root[data-theme="dark"] .field label, :root[data-theme="dark"] .field-label, :root[data-theme="dark"] .key { color: var(--ink); }
+    :root[data-theme="dark"] .meter { background: #35413e; }
+    :root[data-theme="dark"] .rank { background: #2a3539; color: var(--muted); }
+    :root[data-theme="dark"] .model-option span, :root[data-theme="dark"] .file-chip button { color: var(--muted); }
+    :root[data-theme="dark"] textarea::placeholder, :root[data-theme="dark"] input::placeholder { color: #82918b; }
+    .toast { position: fixed; right: 22px; bottom: 22px; z-index: 10; max-width: min(390px, calc(100vw - 32px)); padding: 12px 15px; border-radius: 6px; background: var(--charcoal); color: white; box-shadow: 0 8px 24px #17231d33; font-size: 12px; opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .2s, transform .2s; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    @media (max-width: 880px) {
+      main { padding-inline: 4vw; }
+      .topbar { padding-inline: 4vw; }
+      .workspace { grid-template-columns: 1fr; grid-template-areas: "intake" "machine" "results"; }
+      .heading-copy { white-space: normal; }
+      .machine-image { width: 72px; }
+    }
+    @media (max-width: 540px) {
+      .topbar { height: 48px; padding-inline: 12px; }.top-meta > span:not(.online-dot) { display: none; }
+      main { padding: 12px 16px 35px; }
+      .heading-row { display: block; margin-bottom: 20px; }
+      h1 { font-size: 30px; }.heading-copy { max-width: 340px; white-space: normal; }
+      .heading-row { display: block; }
+      .new-case { margin-top: 15px; }
+      .intake { padding: 18px 16px; }
+      .results-top { padding: 18px 16px 15px; }
+      .diagnosis-list { padding-inline: 16px; }
+      .result-footer { padding-inline: 16px; }
+      .followup { margin-inline: 16px; }
+      .confidence-key { gap: 10px; }.key { font-size: 9px; }
+      .machine-image { width: 60px; min-height: 72px; }
+      .machine-info { padding: 8px; }
+      .model-confirm { width: fit-content; }
+      .attach-area { align-items: flex-start; }.file-button { align-self: center; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Fix it Live home, repair intelligence">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a5 5 0 0 0-6.8 6.8L3.5 17.5a2.1 2.1 0 0 0 3 3l4.4-4.4a5 5 0 0 0 6.8-6.8l-3.1 3.1-3.2-3.2 3.3-2.9Z"/><path d="m18 4 2 2"/></svg></span>
+      <span class="brand-name">Fix it <span>Live</span></span>
+      <span class="brand-context">Repair intelligence</span>
+    </a>
+    <div class="top-meta"><i class="online-dot"></i><span>Diagnostic workspace</span><button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Switch to dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button><button class="account" aria-label="Account">J</button></div>
+  </header>
+  <main>
+    <div class="heading-row">
+      <div><h1>Let's get to the root of the problem.</h1><p class="heading-copy">Describe what your machine is doing. We'll help you narrow down what might be wrong and what to keep an eye on.</p></div>
+      <button class="new-case" id="resetButton"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Start new assessment</button>
+    </div>
+    <section class="workspace" aria-label="Machine diagnostic workspace">
+      <form class="panel intake" id="diagnosticForm">
+        <div class="panel-heading"><div><h2>Tell us about the machine</h2><p class="section-note">A few details help us make a better estimate.</p></div><span class="step-tag">01 / 02</span></div>
+        <div class="field">
+          <div class="label-row"><label for="modelInput">Machine make &amp; model</label><span class="optional">Required</span></div>
+          <div class="model-wrap">
+            <input id="modelInput" class="model-input" type="text" autocomplete="off" value="Whirlpool WRF535SWHZ" placeholder="Try a brand or model number" aria-label="Machine make and model">
+            <svg class="model-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 10 5 5 5-5"/></svg>
+            <div class="model-options" id="modelOptions" role="listbox" aria-label="Suggested machine models"></div>
+          </div>
+          <span class="verified" id="verifiedModel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg><span>Model matched · Whirlpool French door refrigerator</span></span>
+        </div>
+        <div class="field">
+          <div class="label-row"><label for="symptoms">Describe the problem</label><span class="optional">Required</span></div>
+          <textarea id="symptoms" placeholder="For example: a low humming sound from the back, and the fridge isn't staying cold..."></textarea>
+        </div>
+        <div class="field">
+          <div class="label-row"><span class="field-label">Add photos, audio, or video</span><span class="optional">Optional</span></div>
+          <div class="attach-area" id="dropArea">
+            <div class="attach-copy"><span class="upload-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg></span><span class="attach-text"><strong>Drop files to add context</strong><span>Images, audio, or video · kept in this browser demo</span></span></div>
+            <button type="button" class="file-button" id="browseButton">Browse files</button>
+            <input type="file" id="files" multiple accept="image/*,audio/*,video/*">
+          </div>
+          <div class="file-list" id="fileList" aria-live="polite"></div>
+        </div>
+        <button type="submit" class="run-button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/><circle cx="12" cy="12" r="4"/></svg>Assess symptoms</button>
+        <p class="privacy-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Files are not uploaded or analyzed in this demo. Describe symptoms for an estimate.</p>
+      </form>
+      <section class="machine-strip" aria-label="Selected machine">
+        <div class="machine-image" role="img" aria-label="Stainless steel refrigerator in a home kitchen"></div>
+        <div class="machine-info"><div><div class="eyebrow">Your machine</div><h3 class="machine-name" id="machineName">Whirlpool WRF535SWHZ</h3><p class="machine-detail" id="machineDetail">French door refrigerator · Model identified from your selection</p></div><span class="model-confirm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg>Model confirmed</span></div>
+      </section>
+      <section class="panel results" aria-labelledby="resultTitle">
+        <div class="results-top">
+          <div class="results-title-row"><span class="results-kicker">Assessment overview</span><span class="live-tag">Sample analysis</span></div>
+          <h2 class="result-headline" id="resultTitle">Possible causes, ranked</h2>
+          <p class="result-subtitle" id="resultSubtitle">Sample refrigerator scenario · Illustrative only, not a diagnosis</p>
+          <div class="confidence-key" aria-label="Confidence color guide"><span class="key"><i class="high"></i>75–100% likely</span><span class="key"><i class="medium"></i>51–74% possible</span><span class="key"><i class="low"></i>0–50% less likely</span></div>
+        </div>
+        <div class="diagnosis-list" id="diagnosisList"></div>
+        <section class="followup" id="followup" aria-live="polite" hidden>
+          <h3>Let's narrow it down</h3>
+          <p id="followupQuestion"></p>
+          <div class="followup-options" id="followupOptions"></div>
+        </section>
+        <div class="result-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01"/><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><span>Demo scores, part-life ranges, and failure windows are illustrative—not model-specific predictions or confirmed diagnoses. Disconnect power before inspecting internal parts; contact a qualified technician for electrical or refrigerant work.</span></div>
+      </section>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+    const models = [
+      { name: 'Whirlpool WRF535SWHZ', detail: 'French door refrigerator', maker: 'Whirlpool' },
+      { name: 'GE GSS25GYPFS', detail: 'Side-by-side refrigerator', maker: 'GE' },
+      { name: 'LG LRFCS25D3S', detail: 'French door refrigerator', maker: 'LG' },
+      { name: 'Carrier 24ACC6', detail: 'Central air conditioner', maker: 'Carrier' },
+      { name: 'Trane XR14', detail: 'Central air conditioner', maker: 'Trane' },
+      { name: 'Bosch 800 Series HII8057U', detail: 'Induction range', maker: 'Bosch' },
+      { name: 'GE JBS60RKSS', detail: 'Electric oven range', maker: 'GE' },
+      { name: 'Honda Civic 2020', detail: 'Compact car', maker: 'Honda' },
+      { name: 'Toyota Camry 2022', detail: 'Midsize car', maker: 'Toyota' }
+    ];
+    const diagnosticLibrary = {
+      refrigerator: {
+        cooling: {
+          diagnoses: [
+            { name: 'Airflow is restricted', part: 'Air filter / evaporator fan', confidence: 78, life: 'Varies by part', failure: 'Cooling may worsen', cause: 'Blocked vents, a dirty filter, or a struggling fan can limit cold-air circulation.' },
+            { name: 'Condenser coils need cleaning', part: 'Condenser coil', confidence: 63, life: 'Typically years', failure: 'Gradual loss of cooling', cause: 'Dust on the coils can reduce heat release and make the refrigerator run longer.' },
+            { name: 'Sealed-system issue', part: 'Compressor / refrigerant circuit', confidence: 32, life: 'Not predictable', failure: 'Needs technician assessment', cause: 'Several faults can cause weak cooling; sealed-system work requires a qualified technician.' }
+          ],
+          question: 'Is the freezer also warmer than usual?',
+          answers: [
+            { label: 'Yes, both sections', changes: [0, -6, 12] },
+            { label: 'No, just the refrigerator', changes: [12, 4, -8] },
+            { label: 'Not sure', changes: [0, 0, 0] }
+          ]
+        },
+        noise: {
+          diagnoses: [
+            { name: 'Evaporator or condenser fan noise', part: 'Fan / fan motor', confidence: 74, life: 'Varies by part', failure: 'May worsen over time', cause: 'A fan blade contacting ice or a worn bearing can cause humming, rattling, or buzzing.' },
+            { name: 'Compressor vibration', part: 'Compressor mounts', confidence: 55, life: 'Not predictable', failure: 'Monitor for cooling changes', cause: 'Normal compressor vibration can become louder if the unit is not level or a mount is loose.' },
+            { name: 'Ice buildup near the fan', part: 'Defrost system', confidence: 39, life: 'Not predictable', failure: 'Airflow could decrease', cause: 'Frost near an internal fan may create intermittent scraping or clicking.' }
+          ],
+          question: 'When is the sound most noticeable?',
+          answers: [
+            { label: 'A steady hum', changes: [7, 5, -5] },
+            { label: 'Rattling or scraping', changes: [10, -5, 8] },
+            { label: 'Clicking, then it stops', changes: [-5, 8, 10] }
+          ]
+        },
+        starting: {
+          diagnoses: [
+            { name: 'Power supply or control issue', part: 'Outlet / control board', confidence: 66, life: 'Not predictable', failure: 'Could stop operating', cause: 'Check the outlet and breaker first; control faults need model-specific diagnosis.' },
+            { name: 'Compressor start component', part: 'Start relay / capacitor', confidence: 52, life: 'Not predictable', failure: 'Could fail without warning', cause: 'Repeated clicking with no cooling can point to a start component, but needs testing.' },
+            { name: 'Compressor fault', part: 'Compressor', confidence: 35, life: 'Not predictable', failure: 'Needs technician assessment', cause: 'A compressor fault is one possibility, not something that can be confirmed from symptoms alone.' }
+          ],
+          question: 'What happens when it should be running?',
+          answers: [
+            { label: 'No lights or sound', changes: [12, -5, -5] },
+            { label: 'Clicking, but no cooling', changes: [-5, 12, 7] },
+            { label: 'It runs intermittently', changes: [0, 8, 4] }
+          ]
+        }
+      },
+      air: {
+        cooling: {
+          diagnoses: [
+            { name: 'Air filter or airflow restriction', part: 'Air filter / return vent', confidence: 79, life: 'Filter: check monthly', failure: 'Reduced comfort now', cause: 'A clogged filter or blocked return can reduce airflow and strain the system.' },
+            { name: 'Outdoor unit or fan issue', part: 'Condenser fan / coil', confidence: 61, life: 'Varies by part', failure: 'Cooling may stop', cause: 'A dirty coil or fan fault can prevent the outdoor unit from releasing heat.' },
+            { name: 'Refrigerant or sealed-system fault', part: 'Refrigerant circuit', confidence: 34, life: 'Not predictable', failure: 'Needs technician assessment', cause: 'Low cooling can have several causes; refrigerant must only be handled by a qualified technician.' }
+          ],
+          question: 'Is air coming from the vents?',
+          answers: [
+            { label: 'Very weak airflow', changes: [12, 4, -6] },
+            { label: 'Normal airflow, but warm', changes: [-5, 8, 10] },
+            { label: 'No airflow', changes: [8, 8, -4] }
+          ]
+        },
+        noise: {
+          diagnoses: [
+            { name: 'Fan obstruction or worn bearing', part: 'Indoor / outdoor fan', confidence: 72, life: 'Varies by part', failure: 'May worsen over time', cause: 'Rattling or scraping can come from debris, a loose panel, or a worn fan bearing.' },
+            { name: 'Loose panel or mounting', part: 'Cabinet / mounting hardware', confidence: 58, life: 'Not applicable', failure: 'Noise may continue', cause: 'Vibration can make a loose panel or mounting bracket rattle.' },
+            { name: 'Compressor vibration', part: 'Compressor mounts', confidence: 38, life: 'Not predictable', failure: 'Needs technician assessment', cause: 'Persistent loud vibration should be checked by a qualified technician.' }
+          ],
+          question: 'Where does the sound seem to come from?',
+          answers: [
+            { label: 'Indoor unit / vents', changes: [12, 0, -5] },
+            { label: 'Outdoor unit', changes: [5, 4, 8] },
+            { label: 'Not sure', changes: [0, 0, 0] }
+          ]
+        },
+        starting: {
+          diagnoses: [
+            { name: 'Thermostat setting or power interruption', part: 'Thermostat / breaker', confidence: 65, life: 'Not applicable', failure: 'May not start', cause: 'Confirm the thermostat mode and check for a tripped breaker before inspecting equipment.' },
+            { name: 'Capacitor or contactor issue', part: 'Capacitor / contactor', confidence: 56, life: 'Not predictable', failure: 'Could fail without warning', cause: 'A unit that hums or clicks without starting may have an electrical component fault.' },
+            { name: 'Fan or compressor fault', part: 'Fan motor / compressor', confidence: 36, life: 'Not predictable', failure: 'Needs technician assessment', cause: 'Internal electrical and refrigerant repairs should be handled by a qualified technician.' }
+          ],
+          question: 'What do you notice when cooling is requested?',
+          answers: [
+            { label: 'Nothing happens', changes: [10, 4, -4] },
+            { label: 'A hum or click', changes: [-4, 12, 5] },
+            { label: 'Fan runs but air stays warm', changes: [-3, 5, 12] }
+          ]
+        }
+      },
+      oven: {
+        heating: {
+          diagnoses: [
+            { name: 'Heating element or igniter issue', part: 'Bake element / igniter', confidence: 77, life: 'Varies by part', failure: 'May stop heating', cause: 'An element that does not glow or an igniter that takes too long can prevent heating.' },
+            { name: 'Temperature sensor out of range', part: 'Temperature sensor', confidence: 59, life: 'Not predictable', failure: 'Uneven temperatures', cause: 'A sensor fault can make the oven run too cool, too hot, or unevenly.' },
+            { name: 'Control or power issue', part: 'Control board / circuit', confidence: 37, life: 'Not predictable', failure: 'Needs technician assessment', cause: 'Power or control faults can mimic a failed heating part.' }
+          ],
+          question: 'Does the oven heat at all?',
+          answers: [
+            { label: 'Not at all', changes: [8, -4, 10] },
+            { label: 'Some heat, but not enough', changes: [5, 10, -4] },
+            { label: 'Unevenly or intermittently', changes: [4, 10, 2] }
+          ]
+        },
+        starting: {
+          diagnoses: [
+            { name: 'Power or circuit issue', part: 'Breaker / power connection', confidence: 68, life: 'Not applicable', failure: 'Oven may not operate', cause: 'Check the breaker and display first; do not remove panels while connected to power.' },
+            { name: 'Door switch or control fault', part: 'Door switch / control board', confidence: 54, life: 'Not predictable', failure: 'Could stop operating', cause: 'Some ovens will not heat if a door switch or control is not registering correctly.' },
+            { name: 'Heating component fault', part: 'Element / igniter', confidence: 41, life: 'Varies by part', failure: 'No heat', cause: 'A failed heating component is possible, but diagnosis depends on oven type.' }
+          ],
+          question: 'Does the display or clock turn on?',
+          answers: [
+            { label: 'No display', changes: [12, -5, -5] },
+            { label: 'Display works, no heat', changes: [-5, 4, 12] },
+            { label: 'Display shows an error', changes: [-2, 12, 2] }
+          ]
+        }
+      },
+      car: {
+        starting: {
+          diagnoses: [
+            { name: 'Weak or discharged battery', part: '12V battery / terminals', confidence: 81, life: 'Often 3–5 years', failure: 'May not start again', cause: 'Slow cranking, dim lights, or rapid clicks can be consistent with a weak battery.' },
+            { name: 'Starter or solenoid fault', part: 'Starter motor', confidence: 62, life: 'Varies by vehicle', failure: 'Could fail to start', cause: 'A single click with a charged battery can indicate a starter or connection issue.' },
+            { name: 'Charging system issue', part: 'Alternator / belt', confidence: 39, life: 'Varies by part', failure: 'Battery may discharge', cause: 'A charging fault can drain a healthy battery; testing is needed to distinguish causes.' }
+          ],
+          question: 'What happens when you try to start it?',
+          answers: [
+            { label: 'Rapid clicks / dim lights', changes: [12, -5, 2] },
+            { label: 'One click, engine does not turn', changes: [-4, 12, 1] },
+            { label: 'Starts, then stalls', changes: [-3, 0, 12] }
+          ]
+        },
+        overheating: {
+          diagnoses: [
+            { name: 'Coolant level or leak issue', part: 'Cooling system / hoses', confidence: 72, life: 'Inspect promptly', failure: 'Engine damage risk', cause: 'A low coolant level or leak can cause overheating; never open a hot cooling system.' },
+            { name: 'Thermostat or radiator airflow issue', part: 'Thermostat / radiator', confidence: 58, life: 'Varies by part', failure: 'Stop if temperature rises', cause: 'A stuck thermostat or restricted airflow may keep the engine from cooling properly.' },
+            { name: 'Water pump or circulation fault', part: 'Water pump', confidence: 42, life: 'Not predictable', failure: 'Engine damage risk', cause: 'Poor coolant circulation can overheat an engine; stop driving and seek service.' }
+          ],
+          question: 'Does the temperature rise mainly in traffic or at speed?',
+          answers: [
+            { label: 'Mostly in traffic', changes: [3, 12, -3] },
+            { label: 'At all speeds', changes: [8, 2, 8] },
+            { label: 'Not sure', changes: [0, 0, 0] }
+          ]
+        },
+        braking: {
+          diagnoses: [
+            { name: 'Brake pads may be worn', part: 'Brake pads / rotors', confidence: 76, life: 'Inspect as soon as possible', failure: 'Safety-critical', cause: 'Squealing or grinding may indicate worn brakes. Avoid driving if braking feels impaired.' },
+            { name: 'Brake hardware or rotor issue', part: 'Caliper / rotor', confidence: 56, life: 'Inspect promptly', failure: 'Safety-critical', cause: 'Vibration or pulling during braking needs prompt inspection by a qualified mechanic.' },
+            { name: 'Brake fluid or hydraulic fault', part: 'Brake hydraulic system', confidence: 35, life: 'Not predictable', failure: 'Safety-critical', cause: 'A soft pedal or fluid leak can mean loss of braking; do not drive the vehicle.' }
+          ],
+          question: 'What symptom do you notice while braking?',
+          answers: [
+            { label: 'Squealing or grinding', changes: [12, 2, -6] },
+            { label: 'Pedal feels soft', changes: [-6, 0, 14] },
+            { label: 'Steering wheel shakes', changes: [0, 12, -2] }
+          ]
+        },
+        noise: {
+          diagnoses: [
+            { name: 'Tire or wheel-related noise', part: 'Tire / wheel assembly', confidence: 62, life: 'Inspect promptly', failure: 'Could affect handling', cause: 'A new vibration or rhythmic noise can come from a tire or wheel issue.' },
+            { name: 'Worn suspension component', part: 'Suspension / bearings', confidence: 52, life: 'Varies by part', failure: 'Could worsen over time', cause: 'Clunks over bumps or a growl that changes with speed should be inspected.' },
+            { name: 'Engine accessory or exhaust noise', part: 'Accessory / exhaust', confidence: 39, life: 'Not predictable', failure: 'Needs inspection', cause: 'Noise source depends on when it occurs; stop if warning lights or severe changes appear.' }
+          ],
+          question: 'When is the noise most noticeable?',
+          answers: [
+            { label: 'Changes with vehicle speed', changes: [12, 6, -4] },
+            { label: 'Over bumps or turns', changes: [-3, 12, 0] },
+            { label: 'While idling', changes: [-3, 0, 10] }
+          ]
+        }
+      },
+      general: {
+        starting: {
+          diagnoses: [
+            { name: 'Power supply or connection issue', part: 'Power source / connection', confidence: 64, life: 'Not predictable', failure: 'May stop operating', cause: 'Check accessible power connections and the breaker before considering internal parts.' },
+            { name: 'Moving part or motor wear', part: 'Motor / bearing', confidence: 52, life: 'Varies by part', failure: 'May worsen over time', cause: 'New noise, heat, or vibration can accompany wear in a moving part.' },
+            { name: 'Control or sensor fault', part: 'Control / sensor', confidence: 37, life: 'Not predictable', failure: 'Needs inspection', cause: 'Control issues can have overlapping symptoms and need model-specific testing.' }
+          ],
+          question: 'What best describes the main symptom?',
+          answers: [
+            { label: 'No power or response', changes: [12, -4, 2] },
+            { label: 'Noise, heat, or vibration', changes: [-3, 12, 0] },
+            { label: 'Stops or behaves inconsistently', changes: [0, 2, 10] }
+          ]
+        }
+      }
+    };
+    const modelInput = document.querySelector('#modelInput');
+    const modelOptions = document.querySelector('#modelOptions');
+    const verifiedModel = document.querySelector('#verifiedModel');
+    const fileInput = document.querySelector('#files');
+    const fileList = document.querySelector('#fileList');
+    const dropArea = document.querySelector('#dropArea');
+    const toast = document.querySelector('#toast');
+    const themeToggle = document.querySelector('#themeToggle');
+    let selectedFiles = [];
+    let activeAssessment = null;
+    let toastTimer;
+
+    function applyTheme(theme) {
+      const isDark = theme === 'dark';
+      document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+      const label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+      themeToggle.setAttribute('aria-label', label);
+      themeToggle.setAttribute('title', label);
+      themeToggle.setAttribute('aria-pressed', String(isDark));
+      themeToggle.innerHTML = isDark
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg>';
+    }
+    let savedTheme = 'light';
+    try { savedTheme = localStorage.getItem('fix-it-live-theme') || 'light'; } catch {}
+    applyTheme(savedTheme);
+    themeToggle.addEventListener('click', () => {
+      const nextTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(nextTheme);
+      try { localStorage.setItem('fix-it-live-theme', nextTheme); } catch {}
+    });
+
+    function confidenceClass(value) { return value >= 75 ? 'high' : value > 50 ? 'medium' : 'low'; }
+    function renderDiagnoses(items) {
+      document.querySelector('#diagnosisList').innerHTML = items.map((item, index) => {
+        const level = confidenceClass(item.confidence);
+        return `<article class="diagnosis"><div class="diagnosis-heading"><div class="rank-name"><span class="rank">0${index + 1}</span><div><h3 class="cause">${item.name}</h3><p class="part">Likely part: ${item.part}</p></div></div><span class="score ${level}">${item.confidence}%</span></div><div class="meter" role="meter" aria-label="${item.name} confidence" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${item.confidence}"><div class="meter-fill ${level}" style="width:${item.confidence}%"></div></div><p class="cause-note">${item.cause}</p><div class="diagnosis-meta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Est. part life <b>${item.life}</b></span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/><circle cx="12" cy="12" r="5"/></svg>Failure window <b>${item.failure}</b></span></div></article>`;
+      }).join('');
+    }
+    function showOptions(query = '') {
+      const normalized = query.trim().toLowerCase();
+      const matched = models.filter(model => !normalized || `${model.name} ${model.detail} ${model.maker}`.toLowerCase().includes(normalized));
+      modelOptions.innerHTML = matched.length ? matched.map(model => `<button type="button" class="model-option" role="option" data-model="${model.name}"><strong>${model.name}</strong><span>${model.maker} · ${model.detail}</span></button>`).join('') : '<div class="model-option"><strong>No catalog match</strong><span>You can still enter the model manually</span></div>';
+      modelOptions.classList.add('open');
+    }
+    function selectModel(name) {
+      const model = models.find(item => item.name === name);
+      if (!model) return;
+      modelInput.value = model.name;
+      document.querySelector('#machineName').textContent = model.name;
+      document.querySelector('#machineDetail').textContent = `${model.detail} · Model identified from your selection`;
+      verifiedModel.querySelector('span').textContent = `Model matched · ${model.maker} ${model.detail.toLowerCase()}`;
+      verifiedModel.classList.remove('unmatched');
+      verifiedModel.style.display = 'inline-flex';
+      modelOptions.classList.remove('open');
+    }
+    function updateModelFromText() {
+      const value = modelInput.value.trim();
+      const exact = models.find(item => item.name.toLowerCase() === value.toLowerCase());
+      if (exact) {
+        selectModel(exact.name);
+      } else {
+        document.querySelector('#machineName').textContent = value || 'Machine not selected';
+        document.querySelector('#machineDetail').textContent = 'Model entered manually · not verified against a catalog';
+        verifiedModel.querySelector('span').textContent = 'Model not verified · choose a catalog suggestion to confirm';
+        verifiedModel.classList.add('unmatched');
+        verifiedModel.style.display = value ? 'inline-flex' : 'none';
+      }
+    }
+    function announce(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+    function addFiles(files) {
+      const candidates = [...files];
+      const allowed = candidates.filter(file => /^(image|audio|video)\//.test(file.type) && file.size <= 100 * 1024 * 1024);
+      const exceedsLimit = selectedFiles.length + allowed.length > 8;
+      selectedFiles = [...selectedFiles, ...allowed].slice(0, 8);
+      renderFiles();
+      if (candidates.some(file => !/^(image|audio|video)\//.test(file.type))) announce('Some files were skipped. Add image, audio, or video files.');
+      if (candidates.some(file => file.size > 100 * 1024 * 1024)) announce('Files over 100 MB were skipped.');
+      if (exceedsLimit) announce('Only the first 8 files are kept per assessment.');
+    }
+    function renderFiles() {
+      fileList.replaceChildren(...selectedFiles.map((file, index) => {
+        const chip = document.createElement('span');
+        chip.className = 'file-chip';
+        chip.title = file.name;
+        const name = document.createElement('span');
+        name.textContent = file.name.length > 23 ? `${file.name.slice(0, 20)}…` : file.name;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.dataset.remove = String(index);
+        remove.setAttribute('aria-label', `Remove ${file.name}`);
+        remove.textContent = '×';
+        chip.append(name, remove);
+        return chip;
+      }));
+    }
+    function getMachineFamily(model) {
+      const catalogModel = models.find(item => item.name.toLowerCase() === model.toLowerCase());
+      const description = (catalogModel?.detail || '').toLowerCase();
+      const text = `${description} ${model}`.toLowerCase();
+      if (/refrigerator|fridge|freezer|whirlpool|gss25|lrfcs/.test(text)) return 'refrigerator';
+      if (/air conditioner|central air|hvac|carrier|trane/.test(text)) return 'air';
+      if (/oven|range|bosch|jbs60/.test(text)) return 'oven';
+      if (/car|vehicle|honda|civic|toyota|camry|ford|chevrolet/.test(text)) return 'car';
+      return 'general';
+    }
+    function getIssue(family, symptoms) {
+      const text = symptoms.toLowerCase();
+      if (family === 'car' && /overheat|temperature gauge|coolant|hot engine/.test(text)) return 'overheating';
+      if (family === 'car' && /brak|brake|squeal|grind|soft pedal/.test(text)) return 'braking';
+      if (family === 'car' && /rattl|vibrat|clunk|noise|sound|hum/.test(text)) return 'noise';
+      if (/click|start|relay|won.t turn on|won't turn on|no power|not turn on|won.t start|won't start|dead/.test(text)) return 'starting';
+      if (/fan|rattl|vibrat|buzz|hum|noise|sound|scrap/.test(text)) return 'noise';
+      if (family === 'oven' && /heat|warm|cook|temperature|bake/.test(text)) return 'heating';
+      return 'cooling';
+    }
+    function renderFollowup(profile) {
+      const section = document.querySelector('#followup');
+      document.querySelector('#followupQuestion').textContent = profile.question;
+      document.querySelector('#followupOptions').innerHTML = profile.answers.map((answer, index) => `<button type="button" class="followup-option" data-answer="${index}">${answer.label}</button>`).join('');
+      section.hidden = false;
+    }
+    function applyFollowup(index) {
+      if (!activeAssessment) return;
+      const answer = activeAssessment.profile.answers[index];
+      if (!answer) return;
+      const adjusted = activeAssessment.base.map((item, itemIndex) => ({
+        ...item,
+        confidence: Math.max(5, Math.min(95, item.confidence + answer.changes[itemIndex]))
+      })).sort((a, b) => b.confidence - a.confidence);
+      renderDiagnoses(adjusted);
+      document.querySelector('#resultSubtitle').textContent = `Estimate refined using your follow-up answer · ${activeAssessment.description}`;
+      announce('Estimate narrowed using your answer. This is still only a guide.');
+    }
+
+    renderDiagnoses(diagnosticLibrary.refrigerator.cooling.diagnoses);
+    document.querySelector('#machineName').textContent = models[0].name;
+    selectModel(models[0].name);
+    modelInput.addEventListener('focus', () => showOptions(modelInput.value));
+    modelInput.addEventListener('input', () => { updateModelFromText(); showOptions(modelInput.value); });
+    modelOptions.addEventListener('click', event => { const option = event.target.closest('[data-model]'); if (option) selectModel(option.dataset.model); });
+    document.querySelector('#followupOptions').addEventListener('click', event => {
+      const option = event.target.closest('[data-answer]');
+      if (option) applyFollowup(Number(option.dataset.answer));
+    });
+    document.addEventListener('click', event => { if (!event.target.closest('.model-wrap')) modelOptions.classList.remove('open'); });
+    document.querySelector('#browseButton').addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => { addFiles(fileInput.files); fileInput.value = ''; });
+    fileList.addEventListener('click', event => { const remove = event.target.closest('[data-remove]'); if (!remove) return; selectedFiles.splice(Number(remove.dataset.remove), 1); renderFiles(); });
+    ['dragenter', 'dragover'].forEach(type => dropArea.addEventListener(type, event => { event.preventDefault(); dropArea.classList.add('dragging'); }));
+    ['dragleave', 'drop'].forEach(type => dropArea.addEventListener(type, event => { event.preventDefault(); dropArea.classList.remove('dragging'); }));
+    dropArea.addEventListener('drop', event => addFiles(event.dataTransfer.files));
+    document.querySelector('#diagnosticForm').addEventListener('submit', event => {
+      event.preventDefault();
+      const model = modelInput.value.trim();
+      const symptoms = document.querySelector('#symptoms').value.trim();
+      if (!model) { modelInput.focus(); announce('Add the machine make and model to continue.'); return; }
+      if (!symptoms) { document.querySelector('#symptoms').focus(); announce('Describe the symptoms in words; attachments are not analyzed in this demo.'); return; }
+      const family = getMachineFamily(model);
+      const issue = getIssue(family, symptoms);
+      const profile = diagnosticLibrary[family]?.[issue] || diagnosticLibrary[family]?.starting || diagnosticLibrary.general.starting;
+      const modelInfo = models.find(item => item.name.toLowerCase() === model.toLowerCase());
+      const selectedDescription = modelInfo ? modelInfo.detail.toLowerCase() : 'machine (model not verified)';
+      activeAssessment = { profile, base: profile.diagnoses.map(item => ({ ...item })), description: selectedDescription };
+      document.querySelector('#resultSubtitle').textContent = `Illustrative guide based on your written symptoms · ${selectedDescription}${selectedFiles.length ? ` · ${selectedFiles.length} attachment${selectedFiles.length === 1 ? '' : 's'} kept as reference only` : ''}`;
+      document.querySelector('.live-tag').textContent = 'Demo estimate';
+      document.querySelector('#resultTitle').textContent = 'Possible causes, ranked';
+      renderDiagnoses(activeAssessment.base);
+      renderFollowup(profile);
+      announce('Illustrative assessment ready. Answer one question to narrow the possibilities.');
+      document.querySelector('.results').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    document.querySelector('#resetButton').addEventListener('click', () => {
+      document.querySelector('#diagnosticForm').reset();
+      selectedFiles = [];
+      renderFiles();
+      selectModel(models[0].name);
+      document.querySelector('#symptoms').value = '';
+      activeAssessment = null;
+      document.querySelector('#followup').hidden = true;
+      document.querySelector('#resultTitle').textContent = 'Possible causes, ranked';
+      document.querySelector('#resultSubtitle').textContent = 'Sample refrigerator scenario · Illustrative only, not a diagnosis';
+      document.querySelector('.live-tag').textContent = 'Sample analysis';
+      renderDiagnoses(diagnosticLibrary.refrigerator.cooling.diagnoses);
+      announce('New assessment started.');
+    });
+  </script>
+</body>
+</html>
